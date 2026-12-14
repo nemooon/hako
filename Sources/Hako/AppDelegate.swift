@@ -21,8 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // 通知のクリックで起動されたときもクリックを受け取れるよう、起動完了より前に delegate を設定する
         UserNotifier.shared.onOpen = { [weak self] target in
+            guard let self else { return }
             switch target {
-            case .containerLogs(let id): self?.commands.perform(.container(id, .logs))
+            case .containerLogs(let id):
+                // クリックで起動された直後はまだ取得前でコンテナを探せないので、最初の取得を待つ
+                store.whenSnapshotLoaded { [weak self] in self?.commands.perform(.container(id, .logs)) }
             }
         }
         UserNotifier.shared.start()

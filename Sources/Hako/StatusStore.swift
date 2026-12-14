@@ -53,6 +53,8 @@ final class StatusStore {
     private(set) var availableColimaUpdate: String?
 
     @ObservationIgnored private let backend: Backend
+    // 最初の取得が終わるのを待っている処理(通知のクリックで起動された直後など)
+    @ObservationIgnored private var snapshotWaiters: [@MainActor () -> Void] = []
     // 実行中の取得。同じ種類の取得は重ねない
     @ObservationIgnored private var snapshotTask: Task<Void, Never>?
     @ObservationIgnored private var statsTask: Task<Void, Never>?
@@ -74,6 +76,15 @@ final class StatusStore {
     var isBusy: Bool { busyMessage != nil }
 
     // MARK: - 取得
+
+    /// 取得済みならすぐ、まだなら最初の取得が終わってから 1 回だけ body を実行する
+    func whenSnapshotLoaded(_ body: @escaping @MainActor () -> Void) {
+        if snapshot != nil {
+            body()
+        } else {
+            snapshotWaiters.append(body)
+        }
+    }
 
     func refresh() {
         guard busyMessage == nil, snapshotTask == nil else { return }
@@ -157,6 +168,11 @@ final class StatusStore {
         }
         let switchedVM = self.snapshot.map { $0.profile != snapshot.profile || $0.isColimaContext != snapshot.isColimaContext } ?? false
         self.snapshot = snapshot
+        if !snapshotWaiters.isEmpty {
+            let waiters = snapshotWaiters
+            snapshotWaiters = []
+            waiters.forEach { $0() }
+        }
         if !snapshot.running {
             assign(\.statsByID, [:])
             assign(\.diskUsage, [])

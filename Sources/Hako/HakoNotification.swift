@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// 通知をクリックしたときに開くもの
 enum NotificationTarget: Equatable {
@@ -39,6 +40,18 @@ enum NotificationAuthorization: Equatable {
     case denied
     /// 許可の確認がエラーで返った(置き場所のせいで使えない場合など)
     case unavailable
+}
+
+extension NotificationAuthorization {
+    /// システム設定 › 通知 の状態から読み替える
+    init(status: UNAuthorizationStatus) {
+        switch status {
+        case .authorized, .provisional: self = .authorized
+        case .denied: self = .denied
+        case .notDetermined: self = .notDetermined
+        @unknown default: self = .denied
+        }
+    }
 }
 
 /// 通知の出し方

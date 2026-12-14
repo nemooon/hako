@@ -11,7 +11,8 @@ final class UserNotifier: NSObject, UNUserNotificationCenterDelegate {
     var onOpen: ((NotificationTarget) -> Void)?
 
     private let isBundled = Bundle.main.bundleURL.pathExtension == "app"
-    private var authorization: NotificationAuthorization = .notDetermined
+    /// 許可の確認がエラーで返った(置き場所のせいで使えない場合など)。このときは osascript で出す
+    private var isUnavailable = false
 
     /// applicationWillFinishLaunching で呼ぶ(通知のクリックで起動されたときも、そのクリックを受け取るため)
     func start() {
@@ -19,14 +20,28 @@ final class UserNotifier: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         // コンテナが落ちた瞬間に初めてダイアログが出るのを避けるため、起動時に許可を求める。音は鳴らさない
-        center.requestAuthorization(options: [.alert]) { granted, error in
-            let result: NotificationAuthorization = error != nil ? .unavailable : (granted ? .authorized : .denied)
-            Task { @MainActor in self.authorization = result }
+        center.requestAuthorization(options: [.alert]) { _, error in
+            guard error != nil else { return }
+            Task { @MainActor in self.isUnavailable = true }
         }
     }
 
     func post(_ notification: HakoNotification) {
-        switch NotificationDelivery.choose(isBundled: isBundled, authorization: authorization) {
+        guard isBundled, !isUnavailable else {
+            deliver(notification, by: NotificationDelivery.choose(isBundled: isBundled, authorization: .unavailable))
+            return
+        }
+        // システム設定で後からオン・オフされても再起動なしで従うよう、毎回いまの状態を読む
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let authorization = NotificationAuthorization(status: settings.authorizationStatus)
+            Task { @MainActor in
+                self.deliver(notification, by: NotificationDelivery.choose(isBundled: true, authorization: authorization))
+            }
+        }
+    }
+
+    private func deliver(_ notification: HakoNotification, by delivery: NotificationDelivery) {
+        switch delivery {
         case .userNotifications:
             let content = UNMutableNotificationContent()
             content.title = notification.title

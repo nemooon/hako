@@ -197,6 +197,26 @@ final class StatusStoreTests: XCTestCase {
         XCTAssertTrue(StatusStore.notifications(from: snapshot([web(running: true)]), to: stopped).isEmpty)
     }
 
+    /// 通知のクリックで起動された直後(まだ取得前)の要求は、最初の取得が終わってから 1 回だけ実行する
+    func testWhenSnapshotLoadedWaitsForFirstSnapshot() async {
+        let fake = FakeColima()
+        let store = StatusStore(backend: fake.backend())
+        var runs: [Bool] = []
+        store.whenSnapshotLoaded { runs.append(store.snapshot != nil) }
+        XCTAssertEqual(runs, [])
+        store.refresh()
+        fake.feed(snapshot([web(running: true)]))
+        await waitUntil { runs.count == 1 }
+        XCTAssertEqual(runs, [true])
+
+        store.whenSnapshotLoaded { runs.append(true) } // 取得済みならすぐ実行する
+        XCTAssertEqual(runs.count, 2)
+        fake.feed(snapshot([web(running: false)]))
+        store.refresh()
+        await waitUntil { store.snapshot?.containers.first?.isRunning == false }
+        XCTAssertEqual(runs.count, 2) // 一度実行したものは繰り返さない
+    }
+
     func testNotificationTargetsContainerLogs() {
         let unhealthy = StatusStore.notifications(
             from: snapshot([web(running: true)]),
