@@ -36,7 +36,7 @@ final class StatusStore {
             colimaVersion: { await background(qos: .utility) { ColimaService.colimaVersion() } },
             latestRelease: { repo, current in await UpdateChecker.newerRelease(repo: repo, current: current) },
             run: { arguments in await Shell.exec(arguments) },
-            notify: { StatusStore.postNotification(title: $0.title, body: $0.body) }
+            notify: { UserNotifier.shared.post($0) }
         )
     }
 
@@ -236,7 +236,7 @@ final class StatusStore {
         }
     }
 
-    /// macOS 通知を出す(osascript 経由なのでバンドル化していなくても動く)
+    /// osascript で macOS 通知を出す。.app でないとき、または UserNotifications が使えないときの出し方
     static func postNotification(title: String, body: String) {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "\\", with: "\\\\")

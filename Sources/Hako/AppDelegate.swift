@@ -18,6 +18,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var windowRefreshTimer: Timer?
     private var updateCheckTimer: Timer?
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // 通知のクリックで起動されたときもクリックを受け取れるよう、起動完了より前に delegate を設定する
+        UserNotifier.shared.onOpen = { [weak self] target in
+            switch target {
+            case .containerLogs(let id): self?.commands.perform(.container(id, .logs))
+            }
+        }
+        UserNotifier.shared.start()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         commands.openCleanup = { [weak self] in self?.openCleanup() }
         commands.openProfiles = { [weak self] in self?.openProfiles() }

@@ -237,6 +237,15 @@ final class CommandCenterTests: XCTestCase {
         XCTAssertEqual(recorded, [["sleep"]])
     }
 
+    /// 通知をクリックした時点でコンテナが消えていたら、何も開かない
+    func testLogsForMissingContainerOpensNothing() async {
+        let (center, _, _) = await makeCenter()
+        var opened: [String] = []
+        center.openLogs = { opened.append($0) }
+        center.perform(.container("gone", .logs))
+        XCTAssertEqual(opened, [])
+    }
+
     func testSwitchToUnknownProfileDoesNothing() async {
         let (center, store, commands) = await makeCenter()
         center.switchProfile("nope")
