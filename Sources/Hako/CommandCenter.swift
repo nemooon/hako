@@ -11,6 +11,8 @@ final class CommandCenter {
     var openUpdates: () -> Void = {}
     /// ログウィンドウも同様(引数はコンテナ名)
     var openLogs: (String) -> Void = { _ in }
+    /// プロファイル管理ウィンドウも同様
+    var openProfiles: () -> Void = {}
 
     init(store: StatusStore, editors: EditorPreferences) {
         self.store = store
@@ -26,6 +28,11 @@ final class CommandCenter {
             return
         }
         // ログは読むだけなので、再起動などの処理中でも開けるようにする(起動の様子を見たい場面が多い)
+        // 管理ウィンドウは開くだけなので処理中でも開ける(中のボタンは処理中は無効になる)
+        if case .manageProfiles = action {
+            openProfiles()
+            return
+        }
         if case .container(let id, .logs) = action {
             if let container = store.snapshot?.containers.first(where: { $0.id == id }) {
                 openLogs(container.name)
@@ -34,7 +41,7 @@ final class CommandCenter {
         }
         guard !store.isBusy else { return }
         switch action {
-        case .refresh: break
+        case .refresh, .manageProfiles: break
         case .cleanup: openCleanup()
         case .startColima: startColima()
         case .restartColima: restartColima()
@@ -80,6 +87,39 @@ final class CommandCenter {
         } else {
             execute("プロファイル \(name) を起動中…", ["colima", "start", "--profile", name])
         }
+    }
+
+    // MARK: - プロファイルの作成・変更・削除(確認ダイアログはプロファイル管理ウィンドウが出す)
+
+    /// 新しいプロファイルを作って起動する。処理中・無効な名前・既存の名前なら何もせず false
+    @discardableResult
+    func createProfile(name: String, resources: ProfileResources) -> Bool {
+        guard !store.isBusy, let snapshot = store.snapshot, ProfileCommands.isValidName(name),
+              !(snapshot.allProfileNames + snapshot.profiles.map(\.name)).contains(name)
+        else { return false }
+        executeSequence("プロファイル \(name) を作成中…", ProfileCommands.create(name: name, resources: resources))
+        return true
+    }
+
+    /// 割り当てを変える(実行中なら止めて起動し直す)。処理中・該当なしなら何もせず false
+    @discardableResult
+    func updateProfile(_ name: String, to resources: ProfileResources) -> Bool {
+        guard !store.isBusy, let snapshot = store.snapshot,
+              let profile = snapshot.profiles.first(where: { $0.name == name })
+        else { return false }
+        let isTarget = snapshot.isColimaContext && snapshot.profile == name
+        executeSequence("プロファイル \(name) を変更中…", ProfileCommands.update(profile, to: resources, isTarget: isTarget))
+        return true
+    }
+
+    /// プロファイルを削除する。default・処理中・該当なしなら何もせず false
+    @discardableResult
+    func deleteProfile(_ name: String, deleteData: Bool) -> Bool {
+        guard !store.isBusy, name != "default", let snapshot = store.snapshot,
+              let profile = snapshot.profiles.first(where: { $0.name == name })
+        else { return false }
+        executeSequence("プロファイル \(name) を削除中…", ProfileCommands.delete(profile, deleteData: deleteData, in: snapshot))
+        return true
     }
 
     // MARK: - コンテナ / compose
@@ -214,6 +254,19 @@ final class CommandCenter {
 
     private func execute(_ message: String, _ arguments: [String]) {
         Task { await executeAndReport(message, arguments) }
+    }
+
+    private func executeSequence(_ message: String, _ commands: [[String]]) {
+        Task {
+            guard let outcome = await store.run(message: message, commands: commands),
+                  let failedIndex = outcome.failedIndex
+            else { return }
+            var detail = outcome.result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let note = ProfileCommands.failureNote(commands: commands, failedIndex: failedIndex) {
+                detail += "\n\n" + note
+            }
+            showError(command: Shell.display(commands[failedIndex]), detail: detail)
+        }
     }
 
     private func executeAndReport(_ message: String, _ arguments: [String]) async {

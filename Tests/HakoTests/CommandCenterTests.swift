@@ -139,6 +139,85 @@ final class CommandCenterTests: XCTestCase {
         XCTAssertEqual(recorded, [["sleep"]])
     }
 
+    // MARK: - プロファイルの作成・変更・削除
+
+    func testCreateProfileRunsColimaStart() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertTrue(center.createProfile(name: "new", resources: .colimaDefault))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded.last, ProfileCommands.create(name: "new", resources: .colimaDefault)[0])
+    }
+
+    func testCreateProfileRejectsExistingOrInvalidName() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertFalse(center.createProfile(name: "work", resources: .colimaDefault))
+        XCTAssertFalse(center.createProfile(name: "-x", resources: .colimaDefault))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded, [])
+    }
+
+    func testUpdateNonTargetProfileUsesNoActivate() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertTrue(center.updateProfile("work", to: ProfileResources(cpus: 4, memoryGiB: 8, diskGiB: 100)))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded.first, ["colima", "stop", "--profile", "work"])
+        XCTAssertEqual(recorded.last?.last, "--activate=false")
+    }
+
+    func testDeleteDefaultIsRefused() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertFalse(center.deleteProfile("default", deleteData: true))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded, [])
+    }
+
+    func testDeleteProfileRunsColimaDelete() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertTrue(center.deleteProfile("lab", deleteData: true))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded.last, ["colima", "delete", "--profile", "lab", "--force", "--data"])
+    }
+
+    func testProfileOperationsDoNothingWhileBusy() async {
+        let gate = Gate()
+        let snapshot = ColimaSnapshot(profile: "default", running: true, vmInfo: nil, containers: [], composeProjects: [],
+                                      profiles: threeProfiles)
+        let recorder = CommandRecorder()
+        let backend = StatusStore.Backend(
+            fetchSnapshot: { snapshot },
+            fetchStats: { [:] },
+            fetchDiskUsage: { [] },
+            colimaVersion: { nil },
+            latestRelease: { _, _ in nil },
+            run: { arguments in
+                await recorder.append(arguments)
+                if arguments.first == "sleep" { await gate.wait() }
+                return Shell.Result(status: 0, stdout: "", stderr: "")
+            },
+            notify: { _, _ in }
+        )
+        let store = StatusStore(backend: backend)
+        store.refresh()
+        for _ in 0..<200 where store.snapshot == nil { try? await Task.sleep(nanoseconds: 5_000_000) }
+        let center = CommandCenter(store: store, editors: EditorPreferences(isInstalled: { _ in false }))
+
+        let busy = Task { await store.run(message: "処理中", arguments: ["sleep"]) }
+        for _ in 0..<200 where !store.isBusy { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(store.isBusy, "処理中にならないまま時間切れ")
+        XCTAssertFalse(center.createProfile(name: "new", resources: .colimaDefault))
+        XCTAssertFalse(center.updateProfile("work", to: ProfileResources(cpus: 4, memoryGiB: 8, diskGiB: 100)))
+        XCTAssertFalse(center.deleteProfile("lab", deleteData: true))
+        await gate.open()
+        _ = await busy.value
+        let recorded = await recorder.commands
+        XCTAssertEqual(recorded, [["sleep"]])
+    }
+
     func testSwitchToUnknownProfileDoesNothing() async {
         let (center, store, commands) = await makeCenter()
         center.switchProfile("nope")

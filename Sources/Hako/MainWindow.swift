@@ -7,6 +7,8 @@ enum MainWindowAction {
     enum ProjectOperation { case start, restart, stop, remove, editor }
     case refresh, cleanup, startColima, restartColima, stopColima
     case switchProfile(String)
+    /// プロファイル管理ウィンドウを開く
+    case manageProfiles
     case container(String, ContainerOperation)
     case project(String, ProjectOperation)
 }
