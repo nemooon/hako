@@ -16,6 +16,8 @@ struct Container: Equatable {
     var ports: [PortMapping] // ホスト側に公開する(している)ポート
     var startedAt: Date?
     var finishedAt: Date?
+    /// 環境変数(docker inspect の Config.Env)。パスワードを含みうるので画面にそのまま出さない
+    var environment: [String: String] = [:]
     let composeProject: String?
     let composeService: String?
 
@@ -74,6 +76,16 @@ struct Container: Equatable {
 
     /// status は毎分変わる文字列なので比較から外す(メニューの無駄な再構築を防ぐ)。
     /// ただし unhealthy への変化は通知・表示に必要なので、その有無だけは比べる
+    /// "KEY=VALUE" の並びを辞書にする(値に = を含んでもよいよう最初の = で分ける。= がない項目は捨てる)
+    static func parseEnvironment(_ entries: [String]) -> [String: String] {
+        var result: [String: String] = [:]
+        for entry in entries {
+            guard let eq = entry.firstIndex(of: "=") else { continue }
+            result[String(entry[..<eq])] = String(entry[entry.index(after: eq)...])
+        }
+        return result
+    }
+
     static func == (lhs: Container, rhs: Container) -> Bool {
         lhs.id == rhs.id
             && lhs.name == rhs.name
@@ -83,6 +95,7 @@ struct Container: Equatable {
             && lhs.ports == rhs.ports
             && lhs.startedAt == rhs.startedAt
             && lhs.finishedAt == rhs.finishedAt
+            && lhs.environment == rhs.environment
             && lhs.composeProject == rhs.composeProject
             && lhs.composeService == rhs.composeService
     }
@@ -481,29 +494,51 @@ enum ColimaService {
         return result
     }
 
-    /// inspect で起動・停止時刻と、停止中コンテナの設定上のポート(Ports 列は空になる)を補完する
+    /// docker inspect の 1 行(fillInspectDetails の書式)を読んだ結果
+    struct InspectLine {
+        let id: String
+        let startedAt: Date?
+        let finishedAt: Date?
+        let portBindingsJSON: Substring
+        let environment: [String: String]
+    }
+
+    /// 環境変数の値に | を含んでも壊れないよう、Env は最後の項目として残りをまとめて読む
+    static func parseInspectLine(_ line: Substring) -> InspectLine? {
+        let parts = line.split(separator: "|", maxSplits: 4, omittingEmptySubsequences: false)
+        guard parts.count == 5 else { return nil }
+        let entries = parts[4].data(using: .utf8)
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String] } ?? []
+        return InspectLine(
+            id: String(parts[0]),
+            startedAt: parseDockerDate(String(parts[1])),
+            finishedAt: parseDockerDate(String(parts[2])),
+            portBindingsJSON: parts[3],
+            environment: Container.parseEnvironment(entries)
+        )
+    }
+
+    /// inspect で起動・停止時刻と環境変数、停止中コンテナの設定上のポート(Ports 列は空になる)を補完する
     private static func fillInspectDetails(_ containers: inout [Container]) {
         let ids = containers.map(\.id).filter { !$0.isEmpty }
         guard !ids.isEmpty else { return }
 
         let result = Shell.exec(
             ["docker", "inspect", "--format",
-             "{{.Id}}|{{.State.StartedAt}}|{{.State.FinishedAt}}|{{json .HostConfig.PortBindings}}"] + ids
+             "{{.Id}}|{{.State.StartedAt}}|{{.State.FinishedAt}}|{{json .HostConfig.PortBindings}}|{{json .Config.Env}}"] + ids
         )
         // ps と inspect の間に消えたコンテナがあると終了コードは 1 になるが、
         // 残りのコンテナの結果は stdout に出ているのでそのまま使う
         for line in result.stdout.split(separator: "\n") {
-            let parts = line.split(separator: "|", maxSplits: 3)
-            guard parts.count == 4 else { continue }
+            guard let parsed = parseInspectLine(line),
+                  let index = containers.firstIndex(where: { parsed.id.hasPrefix($0.id) }) else { continue }
 
-            let fullID = String(parts[0])
-            guard let index = containers.firstIndex(where: { fullID.hasPrefix($0.id) }) else { continue }
-
-            containers[index].startedAt = parseDockerDate(String(parts[1]))
-            containers[index].finishedAt = parseDockerDate(String(parts[2]))
+            containers[index].startedAt = parsed.startedAt
+            containers[index].finishedAt = parsed.finishedAt
+            containers[index].environment = parsed.environment
 
             if !containers[index].isRunning, containers[index].ports.isEmpty,
-               let data = parts[3].data(using: .utf8),
+               let data = parsed.portBindingsJSON.data(using: .utf8),
                let bindings = try? JSONSerialization.jsonObject(with: data) as? [String: [[String: String]]] {
                 var seen = Set<String>()
                 containers[index].ports = bindings

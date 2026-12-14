@@ -3,6 +3,14 @@ import XCTest
 
 final class ColimaProfileTests: XCTestCase {
     /// `colima ls --json` の各行から名前と実行状態を読む(Running 以外は停止中扱い)
+    func testAnonymizeClearsEnvironment() {
+        var db = Container(id: "db", name: "shop-db", image: "postgres", state: "running", status: "Up",
+                           ports: [], composeProject: "shop", composeService: "db")
+        db.environment = ["POSTGRES_PASSWORD": "secret"]
+        let snapshot = ColimaSnapshot(profile: "default", running: true, vmInfo: nil, containers: [db], composeProjects: [])
+        XCTAssertEqual(ColimaService.anonymize(snapshot).containers.first?.environment, [:])
+    }
+
     func testParseProfiles() {
         let json = """
         {"name":"default","status":"Running","arch":"aarch64","cpus":2}

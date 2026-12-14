@@ -7,6 +7,19 @@ final class ContainerTests: XCTestCase {
                   ports: [], composeProject: nil, composeService: nil)
     }
 
+    func testParseEnvironmentSplitsAtFirstEquals() {
+        XCTAssertEqual(Container.parseEnvironment(["POSTGRES_PASSWORD=a=b", "EMPTY=", "NOEQUALS", "PATH=/usr/bin"]),
+                       ["POSTGRES_PASSWORD": "a=b", "EMPTY": "", "PATH": "/usr/bin"])
+    }
+
+    func testInspectLineReadsEnvironmentEvenWithPipe() {
+        let line: Substring = #"abc123|2026-12-14T08:00:00.000000000Z|0001-01-01T00:00:00Z|{}|["A=1","B=x|y"]"#
+        let parsed = ColimaService.parseInspectLine(line)
+        XCTAssertEqual(parsed?.id, "abc123")
+        XCTAssertEqual(parsed?.environment, ["A": "1", "B": "x|y"])
+        XCTAssertNotNil(parsed?.startedAt)
+    }
+
     /// 経過時間だけが変わった status は同じコンテナとみなす(無駄な再描画を防ぐ)
     func testElapsedTimeOnlyChangeIsEqual() {
         XCTAssertEqual(container(status: "Up 4 minutes (healthy)"), container(status: "Up 5 minutes (healthy)"))
