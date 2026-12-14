@@ -7,7 +7,7 @@ private final class FakeColima {
     private var queued: [ColimaSnapshot] = []
     private var pending: CheckedContinuation<ColimaSnapshot, Never>?
     private(set) var fetchCount = 0
-    var notifications: [(String, String)] = []
+    var notifications: [HakoNotification] = []
     var commands: [[String]] = []
 
     func nextSnapshot() async -> ColimaSnapshot {
@@ -38,7 +38,7 @@ private final class FakeColima {
                 await MainActor.run { self.commands.append(arguments) }
                 return Shell.Result(status: 0, stdout: "", stderr: "")
             },
-            notify: { title, body in self.notifications.append((title, body)) }
+            notify: { self.notifications.append($0) }
         )
     }
 }
@@ -149,8 +149,8 @@ final class StatusStoreTests: XCTestCase {
         fake.feed(snapshot([web(running: false)]))
         store.refresh()
         await waitUntil { fake.notifications.count == 2 }
-        XCTAssertEqual(fake.notifications.map(\.0), ["コンテナが unhealthy です", "コンテナが停止しました"])
-        XCTAssertEqual(fake.notifications.first?.1, "shop の web")
+        XCTAssertEqual(fake.notifications.map(\.title), ["コンテナが unhealthy です", "コンテナが停止しました"])
+        XCTAssertEqual(fake.notifications.first?.body, "shop の web")
     }
 
     /// 自分の操作による変化は通知しないが、変化が無かった場合もその抑止を次へ持ち越さない
@@ -169,7 +169,7 @@ final class StatusStoreTests: XCTestCase {
         // 操作後の取得が終わるまで refresh は無視されるので、3 回目の取得が始まるまで呼び続ける
         await waitUntil { store.refresh(); return fake.fetchCount >= 3 }
         await waitUntil { fake.notifications.count == 1 }
-        XCTAssertEqual(fake.notifications.first?.0, "コンテナが停止しました")
+        XCTAssertEqual(fake.notifications.first?.title, "コンテナが停止しました")
     }
 
     func testRunIsIgnoredWhileBusy() async {
@@ -195,6 +195,27 @@ final class StatusStoreTests: XCTestCase {
     func testColimaStartAndStopDoNotNotify() {
         let stopped = ColimaSnapshot(profile: "default", running: false, vmInfo: nil, containers: [], composeProjects: [])
         XCTAssertTrue(StatusStore.notifications(from: snapshot([web(running: true)]), to: stopped).isEmpty)
+    }
+
+    func testNotificationTargetsContainerLogs() {
+        let unhealthy = StatusStore.notifications(
+            from: snapshot([web(running: true)]),
+            to: snapshot([web(running: true, status: "Up 2 minutes (unhealthy)")]))
+        XCTAssertEqual(unhealthy, [HakoNotification(title: "コンテナが unhealthy です", body: "shop の web",
+                                                    target: .containerLogs(containerID: "web"))])
+        let stopped = StatusStore.notifications(from: snapshot([web(running: true)]), to: snapshot([web(running: false)]))
+        XCTAssertEqual(stopped.first?.target, .containerLogs(containerID: "web"))
+    }
+
+    func testNotificationTargetRoundTripsThroughUserInfo() {
+        let target = NotificationTarget.containerLogs(containerID: "abc123")
+        XCTAssertEqual(NotificationTarget(userInfoValue: target.userInfoValue), target)
+    }
+
+    func testUnknownUserInfoValueIsIgnored() {
+        XCTAssertNil(NotificationTarget(userInfoValue: ""))
+        XCTAssertNil(NotificationTarget(userInfoValue: "mailpit:xyz"))
+        XCTAssertNil(NotificationTarget(userInfoValue: "logs:"))
     }
 
     func testStoppedPublishedServiceWarning() {
@@ -223,7 +244,7 @@ final class StatusStoreTests: XCTestCase {
                 let failed = arguments.count > 1 && arguments[1] == failingVerb
                 return Shell.Result(status: failed ? 1 : 0, stdout: "", stderr: failed ? "boom" : "")
             },
-            notify: { _, _ in }
+            notify: { _ in }
         )
         return (StatusStore(backend: backend), recorder)
     }

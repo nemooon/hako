@@ -18,7 +18,7 @@ final class CommandCenterTests: XCTestCase {
                 if arguments.first == "docker" { await withCheckedContinuation { c in Task { @MainActor in release = c } } }
                 return Shell.Result(status: 0, stdout: "", stderr: "")
             },
-            notify: { _, _ in }
+            notify: { _ in }
         )
         let store = StatusStore(backend: backend)
         let center = CommandCenter(store: store, editors: EditorPreferences(isInstalled: { _ in false }))
@@ -57,7 +57,7 @@ final class CommandCenterTests: XCTestCase {
                 await recorder.append(arguments)
                 return Shell.Result(status: 0, stdout: "", stderr: "")
             },
-            notify: { _, _ in }
+            notify: { _ in }
         )
         let store = StatusStore(backend: backend)
         store.refresh()
@@ -121,7 +121,7 @@ final class CommandCenterTests: XCTestCase {
                 if arguments.first == "sleep" { await gate.wait() }
                 return Shell.Result(status: 0, stdout: "", stderr: "")
             },
-            notify: { _, _ in }
+            notify: { _ in }
         )
         let store = StatusStore(backend: backend)
         store.refresh()
@@ -218,7 +218,7 @@ final class CommandCenterTests: XCTestCase {
                 if arguments.first == "sleep" { await gate.wait() }
                 return Shell.Result(status: 0, stdout: "", stderr: "")
             },
-            notify: { _, _ in }
+            notify: { _ in }
         )
         let store = StatusStore(backend: backend)
         store.refresh()

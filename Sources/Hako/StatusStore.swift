@@ -13,7 +13,7 @@ final class StatusStore {
         var colimaVersion: @Sendable () async -> String?
         var latestRelease: @Sendable (_ repo: String, _ current: String) async -> String?
         var run: @Sendable (_ arguments: [String]) async -> Shell.Result
-        var notify: @MainActor (_ title: String, _ body: String) -> Void
+        var notify: @MainActor (HakoNotification) -> Void
         /// 新しいバージョンと比べる Hako 自身のバージョン(swift run の素の実行ファイルでは nil)
         var hakoVersion: String? = UpdateChecker.currentVersion
 
@@ -36,7 +36,7 @@ final class StatusStore {
             colimaVersion: { await background(qos: .utility) { ColimaService.colimaVersion() } },
             latestRelease: { repo, current in await UpdateChecker.newerRelease(repo: repo, current: current) },
             run: { arguments in await Shell.exec(arguments) },
-            notify: { title, body in StatusStore.postNotification(title: title, body: body) }
+            notify: { StatusStore.postNotification(title: $0.title, body: $0.body) }
         )
     }
 
@@ -151,8 +151,8 @@ final class StatusStore {
         suppressNextNotifications = false
         guard self.snapshot != snapshot else { return }
         if let old = self.snapshot, !suppress {
-            for (title, body) in Self.notifications(from: old, to: snapshot) {
-                backend.notify(title, body)
+            for notification in Self.notifications(from: old, to: snapshot) {
+                backend.notify(notification)
             }
         }
         let switchedVM = self.snapshot.map { $0.profile != snapshot.profile || $0.isColimaContext != snapshot.isColimaContext } ?? false
@@ -215,7 +215,7 @@ final class StatusStore {
     // MARK: - 通知
 
     /// ポート公開しているコンテナが勝手に落ちたり unhealthy になったときの通知(タイトル, 本文)
-    static func notifications(from old: ColimaSnapshot, to new: ColimaSnapshot) -> [(String, String)] {
+    static func notifications(from old: ColimaSnapshot, to new: ColimaSnapshot) -> [HakoNotification] {
         // colima 自体の起動/停止では全コンテナが一斉に変わるので対象外
         guard old.running, new.running else { return [] }
 
@@ -225,11 +225,12 @@ final class StatusStore {
             let label = container.composeService.flatMap { service in
                 container.composeProject.map { "\($0) の \(service)" }
             } ?? container.name
+            let target = NotificationTarget.containerLogs(containerID: container.id)
             if prev.isRunning && !container.isRunning {
-                return ("コンテナが停止しました", label)
+                return HakoNotification(title: "コンテナが停止しました", body: label, target: target)
             }
             if container.isRunning, container.isUnhealthy, !prev.isUnhealthy {
-                return ("コンテナが unhealthy です", label)
+                return HakoNotification(title: "コンテナが unhealthy です", body: label, target: target)
             }
             return nil
         }
