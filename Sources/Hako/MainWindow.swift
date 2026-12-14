@@ -456,9 +456,52 @@ private struct ContainerDetailView: View {
                     }
                 }
             }
+            let integrations = Integrations.actions(for: container)
+            if !integrations.isEmpty {
+                Section("接続") {
+                    ForEach(Array(integrations.enumerated()), id: \.offset) { _, action in
+                        IntegrationActionRow(action: action, isRunning: container.isRunning)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+}
+
+/// インスペクタの「接続」欄の 1 行。パスワードは伏せた URL を表示し、コピーではパスワード入りの URL を渡す
+private struct IntegrationActionRow: View {
+    let action: IntegrationAction
+    let isRunning: Bool
+
+    var body: some View {
+        switch action {
+        case .openURL(let url, let display, let copyTitle):
+            HStack {
+                Text(display).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Spacer()
+                if let name = OpeningApp.name(forOpening: url) {
+                    Button("\(name) で開く") { NSWorkspace.shared.open(url) }
+                        .controlSize(.small).disabled(!isRunning)
+                }
+                copyButton(copyTitle, url.absoluteString)
+            }
+        case .copy(let title, let text):
+            HStack {
+                Text(title)
+                Spacer()
+                copyButton(title, text)
+            }
+        }
+    }
+
+    private func copyButton(_ title: String, _ text: String) -> some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        } label: { Label(title, systemImage: "doc.on.doc") }
+        .labelStyle(.iconOnly).buttonStyle(.borderless).help(title)
     }
 }
 
