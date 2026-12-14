@@ -344,6 +344,28 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     /// コンテナ単体の操作メニュー(状態に応じて disabled)
+    /// Integration の操作をメニュー項目にする(区切り線は含めない)。
+    /// 開けるアプリがあれば「〈アプリ〉で開く」と ⌥ でのコピー、なければコピーだけを出す
+    static func integrationEntries(for container: Container, appName: (URL) -> String?) -> [MenuEntry] {
+        func copyEntry(_ title: String, _ text: String) -> MenuEntry {
+            .action(title, #selector(copyText(_:)), icon: "doc.on.doc", represented: text)
+        }
+        return Integrations.actions(for: container).flatMap { action -> [MenuEntry] in
+            switch action {
+            case .openURL(let url, _, let copyTitle):
+                guard let name = appName(url) else { return [copyEntry(copyTitle, url.absoluteString)] }
+                let open = MenuEntry.action("\(name) で開く", #selector(openURL(_:)), icon: "cylinder.split.1x2",
+                                            enabled: container.isRunning, represented: url)
+                var copy = copyEntry(copyTitle, url.absoluteString)
+                copy.isAlternate = true
+                copy.modifiers = .option
+                return [open, copy]
+            case .copy(let title, let text):
+                return [copyEntry(title, text)]
+            }
+        }
+    }
+
     private func containerActionChildren(_ container: Container) -> [MenuEntry] {
         var children: [MenuEntry] = []
 
@@ -373,6 +395,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             children.append(copy)
         }
         if !container.ports.isEmpty {
+            children.append(.separator)
+        }
+
+        // イメージごとの便利機能(DB クライアントで開く・接続 URL のコピーなど)
+        let integrations = Self.integrationEntries(for: container, appName: OpeningApp.name(forOpening:))
+        if !integrations.isEmpty {
+            children.append(contentsOf: integrations)
             children.append(.separator)
         }
 

@@ -8,6 +8,36 @@ final class StatusMenuProfileTests: XCTestCase {
                        profiles: profiles, isColimaContext: isColimaContext)
     }
 
+    private func postgres(running: Bool) -> Container {
+        var c = Container(id: "db", name: "shop-db", image: "postgres:16", state: running ? "running" : "exited", status: "Up",
+                          ports: [PortMapping(host: "15432", container: "5432")], composeProject: nil, composeService: nil)
+        c.environment = ["POSTGRES_PASSWORD": "secret"]
+        return c
+    }
+
+    func testIntegrationEntriesWithApp() {
+        let entries = StatusMenuController.integrationEntries(for: postgres(running: true), appName: { _ in "TablePlus" })
+        XCTAssertEqual(entries.map(\.title), ["TablePlus で開く", "接続 URL をコピー"])
+        XCTAssertTrue(entries[0].isEnabled)
+        XCTAssertEqual(entries[0].representedObject as? URL, URL(string: "postgres://postgres:secret@127.0.0.1:15432/postgres"))
+        XCTAssertTrue(entries[1].isAlternate)
+        XCTAssertEqual(entries[1].modifiers, .option)
+        XCTAssertEqual(entries[1].representedObject as? String, "postgres://postgres:secret@127.0.0.1:15432/postgres")
+        XCTAssertFalse(entries.contains { $0.title.contains("secret") || ($0.subtitle ?? "").contains("secret") })
+    }
+
+    func testIntegrationEntriesWithoutAppShowCopyOnly() {
+        let entries = StatusMenuController.integrationEntries(for: postgres(running: true), appName: { _ in nil })
+        XCTAssertEqual(entries.map(\.title), ["接続 URL をコピー"])
+        XCTAssertFalse(entries[0].isAlternate)
+    }
+
+    func testIntegrationEntriesDisableOpenWhenStopped() {
+        let entries = StatusMenuController.integrationEntries(for: postgres(running: false), appName: { _ in "TablePlus" })
+        XCTAssertFalse(entries[0].isEnabled)
+        XCTAssertTrue(entries[1].isEnabled)
+    }
+
     /// default しかない(または一覧が取れない)ときは、一覧を出さず「プロファイルを管理…」だけ出す(新規作成の入口)
     func testProfileEntriesShowOnlyManageForSingleProfile() {
         for profiles in [[ColimaProfile(name: "default", running: true)], []] {
