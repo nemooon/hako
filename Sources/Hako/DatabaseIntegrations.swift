@@ -1,5 +1,11 @@
 import Foundation
 
+/// イメージ名が一致するか、公式イメージが設定する環境変数(元のイメージから引き継がれる)があるか。
+/// compose の build: で作ったイメージ(名前は「プロジェクト-サービス」)や pgvector のような派生イメージも見分けるため
+private func isImage(_ container: Container, named names: [String], orHas marker: String?) -> Bool {
+    names.contains(container.imageBaseName) || marker.map { container.environment[$0] != nil } == true
+}
+
 /// 接続 URL を開く・コピーする操作(TablePlus などは postgres:// や mysql:// を自分で開くアプリとして登録している)
 private func connectionAction(scheme: String, container: Container, containerPort: String,
                               user: String?, password: String?, database: String?) -> [IntegrationAction] {
@@ -10,7 +16,7 @@ private func connectionAction(scheme: String, container: Container, containerPor
 
 /// 公式 postgres イメージ。POSTGRES_USER の既定は postgres、POSTGRES_DB の既定はユーザー名
 struct PostgresIntegration: Integration {
-    func matches(_ container: Container) -> Bool { container.imageBaseName == "postgres" }
+    func matches(_ container: Container) -> Bool { isImage(container, named: ["postgres"], orHas: "PG_VERSION") }
 
     func actions(for container: Container) -> [IntegrationAction] {
         let env = container.environment
@@ -31,7 +37,13 @@ struct MySQLIntegration: Integration {
 
     private var name: String { flavor == .mysql ? "mysql" : "mariadb" }
 
-    func matches(_ container: Container) -> Bool { container.imageBaseName == name }
+    func matches(_ container: Container) -> Bool {
+        switch flavor {
+        // mariadb の派生イメージを mysql と二重に見分けないよう、MARIADB_VERSION があれば mysql 扱いしない
+        case .mysql: isImage(container, named: [name], orHas: "MYSQL_VERSION") && container.environment["MARIADB_VERSION"] == nil
+        case .mariadb: isImage(container, named: [name], orHas: "MARIADB_VERSION")
+        }
+    }
 
     func actions(for container: Container) -> [IntegrationAction] {
         let env = container.environment
@@ -54,7 +66,8 @@ struct MySQLIntegration: Integration {
 
 /// 公式 redis / valkey イメージ。パスワードは環境変数では設定できないので、ホストとポートだけ
 struct RedisIntegration: Integration {
-    func matches(_ container: Container) -> Bool { ["redis", "valkey"].contains(container.imageBaseName) }
+    // valkey のイメージが設定する環境変数は未確認なので、名前だけで見分ける
+    func matches(_ container: Container) -> Bool { isImage(container, named: ["redis", "valkey"], orHas: "REDIS_VERSION") }
 
     func actions(for container: Container) -> [IntegrationAction] {
         connectionAction(scheme: "redis", container: container, containerPort: "6379",

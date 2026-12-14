@@ -65,6 +65,18 @@
 - スクリーンショット用の `ColimaService.anonymize` では、`environment` を空にする。その結果、デモ表示ではパスワードなしの URL になる
 
 ### 最初に対応するイメージ
+
+**見分け方（2026-12-14 追記）**: イメージ名が一致するか、公式イメージが設定する環境変数があれば当てはまるとする。この環境変数は、元のイメージから引き継がれる。
+
+- 目印にする環境変数
+  - postgres: `PG_VERSION`
+  - mysql: `MYSQL_VERSION`（`MARIADB_VERSION` があれば mysql とは見なさない）
+  - mariadb: `MARIADB_VERSION`
+  - redis: `REDIS_VERSION`
+  - valkey: 環境変数は未確認なので、イメージ名だけで見分ける
+- 手元のイメージ（postgres:16-alpine、pgvector/pgvector:pg18、mysql:8.4、mysql:8.0、mariadb:10.11、redis:7-alpine）で、環境変数を確かめた
+- これで、compose の `build:` で作ったイメージ（例: `deep_politics-postgres`）も見分けられる。pgvector のような、公式イメージを元にした派生イメージも同じく見分けられる
+- 手動確認で、`deep_politics-postgres` が認識されなかったことを受けて足した
 接続先のホストは `127.0.0.1`、ポートはホスト側の公開ポートにする。そのイメージ標準のコンテナ側ポートが公開されていない場合は、操作を出さない。ユーザー名とパスワードは URL 用にパーセントエンコードする（`URLComponents` を使う）。
 
 | イメージ | スキーム | コンテナ側ポート | ユーザー | パスワード | DB |
@@ -119,7 +131,7 @@
 - S3 互換ストレージ、MongoDB、Elasticsearch などへの対応
 - Redis のパスワード（コマンドの引数や設定ファイル）を読むこと
 - 開くアプリを Hako の設定で選ぶこと（macOS の既定のアプリに従う）
-- Bitnami などの非公式イメージ（環境変数の名前が違う）
+- Bitnami などの非公式イメージ（環境変数の名前が違い、公式イメージの目印もない）
 
 ## 作る人に任せること
 - 型や関数の名前、ファイルの分け方

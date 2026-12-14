@@ -61,7 +61,7 @@ macOS のメニューバーに常駐し、[Colima](https://github.com/abiosoft/c
 - コンテナ単体の起動・再起動・停止・破棄(`rm -f`、確認あり)
 - 公開ポートをブラウザで開く(⌥ で URL コピーに切り替え)
 - データベースのコンテナを TablePlus などで開く / 接続 URL をコピー(⌥)
-  - 対応イメージ: postgres / mysql / mariadb / redis / valkey(公式イメージの環境変数から接続情報を組み立てる)
+  - 対応イメージ: postgres / mysql / mariadb / redis / valkey と、それを元に作ったイメージ(compose の build: や pgvector など)。公式イメージの環境変数から接続情報を組み立てる
   - パスワードは画面に表示しない。環境変数から分からない場合(`*_FILE` など)は URL に含めない
 - ターミナルで接続(`docker exec`、bash/sh 自動判別)
 - ログをアプリ内のウィンドウで表示(`docker logs -f`、直近 1000 行から追従)
