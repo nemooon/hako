@@ -104,8 +104,10 @@ final class MainWindowTests: XCTestCase {
         // NSMenuToolbarItem はプルダウン式で、メニューの先頭項目を表示しない。先頭は空の見出しにしておく
         let items = controller.profileItem.menu.items
         XCTAssertEqual(items.first?.title, "")
-        XCTAssertEqual(items.dropFirst().map(\.title), ["default", "work"])
-        XCTAssertEqual(items.dropFirst().map(\.state), [.on, .off])
+        XCTAssertEqual(items.dropFirst().map(\.title), ["default", "work", "", "プロファイルを管理…"])
+        XCTAssertEqual(items[1...2].map(\.state), [.on, .off])
+        XCTAssertTrue(items[3].isSeparatorItem)
+        XCTAssertNotNil(items[4].action) // 末尾の「プロファイルを管理…」で管理ウィンドウを開く
         XCTAssertTrue(controller.profileItem.isEnabled)
         XCTAssertTrue(controller.toolbar.items.contains { $0.itemIdentifier == controller.profileItem.itemIdentifier })
 

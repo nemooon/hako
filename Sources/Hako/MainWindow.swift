@@ -175,6 +175,8 @@ private struct MainWindowView: View {
                                 }
                             }
                         }
+                        Divider()
+                        Button("プロファイルを管理…") { perform(.manageProfiles) }
                     }
                     .fixedSize()
                     .disabled(model.busyMessage != nil)

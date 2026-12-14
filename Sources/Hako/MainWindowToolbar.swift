@@ -161,6 +161,10 @@ final class MainWindowToolbarController: NSObject, NSToolbarDelegate, NSSearchFi
                 item.state = profile.name == current ? .on : .off
                 profileItem.menu.addItem(item)
             }
+            profileItem.menu.addItem(.separator())
+            let manage = NSMenuItem(title: "プロファイルを管理…", action: #selector(manageProfiles), keyEquivalent: "")
+            manage.target = self
+            profileItem.menu.addItem(manage)
         }
 
         let index = toolbar.items.firstIndex { $0.itemIdentifier == ID.profile }
@@ -246,6 +250,8 @@ final class MainWindowToolbarController: NSObject, NSToolbarDelegate, NSSearchFi
         guard !busy, let name = sender.representedObject as? String else { return }
         perform(.switchProfile(name))
     }
+    /// 開くだけなので処理中でも開ける(ウィンドウ側でボタンが無効になる)
+    @objc private func manageProfiles() { perform(.manageProfiles) }
     @objc private func openEditor() { if let project, !busy { perform(.project(project.name, .editor)) } }
     @objc private func removeProject() { if let project, !busy { perform(.project(project.name, .remove)) } }
 }
