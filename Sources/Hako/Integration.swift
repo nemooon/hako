@@ -16,7 +16,9 @@ enum IntegrationAction: Equatable {
 }
 
 enum Integrations {
-    static var all: [Integration] { [] }
+    static let all: [Integration] = [
+        PostgresIntegration(), MySQLIntegration(flavor: .mysql), MySQLIntegration(flavor: .mariadb), RedisIntegration(),
+    ]
 
     /// コンテナに当てはまるすべての Integration の操作
     static func actions(for container: Container) -> [IntegrationAction] {
