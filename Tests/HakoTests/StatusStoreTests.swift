@@ -206,6 +206,50 @@ final class StatusStoreTests: XCTestCase {
         XCTAssertTrue(snapshot([web(running: false), db]).hasStoppedPublishedService)
         XCTAssertFalse(snapshot([web(running: false)]).hasStoppedPublishedService) // 全停止は警告しない
     }
+
+    // MARK: - 複数コマンドの実行
+
+    /// start だけ失敗させる backend と、実行されたコマンドの記録
+    @MainActor private func sequenceStore(failing failingVerb: String?) -> (StatusStore, CommandRecorder) {
+        let recorder = CommandRecorder()
+        let backend = StatusStore.Backend(
+            fetchSnapshot: { ColimaSnapshot(profile: "default", running: true, vmInfo: nil, containers: [], composeProjects: []) },
+            fetchStats: { [:] },
+            fetchDiskUsage: { [] },
+            colimaVersion: { nil },
+            latestRelease: { _, _ in nil },
+            run: { arguments in
+                await recorder.append(arguments)
+                let failed = arguments.count > 1 && arguments[1] == failingVerb
+                return Shell.Result(status: failed ? 1 : 0, stdout: "", stderr: failed ? "boom" : "")
+            },
+            notify: { _, _ in }
+        )
+        return (StatusStore(backend: backend), recorder)
+    }
+
+    func testRunCommandsStopsAtFirstFailure() async {
+        let (store, recorder) = sequenceStore(failing: "start")
+        let result = await store.run(message: "変更中", commands: [
+            ["colima", "stop", "--profile", "work"],
+            ["colima", "start", "--profile", "work"],
+            ["docker", "context", "use", "colima"],
+        ])
+        XCTAssertEqual(result?.failedIndex, 1)
+        XCTAssertEqual(result?.result.stderr, "boom")
+        let recorded = await recorder.commands
+        XCTAssertEqual(recorded.count, 2)
+        XCTAssertFalse(store.isBusy)
+    }
+
+    func testRunCommandsAllSucceed() async {
+        let (store, recorder) = sequenceStore(failing: nil)
+        let result = await store.run(message: "変更中", commands: [["colima", "stop"], ["colima", "start"]])
+        XCTAssertNil(result?.failedIndex)
+        XCTAssertEqual(result?.result.status, 0)
+        let recorded = await recorder.commands
+        XCTAssertEqual(recorded.count, 2)
+    }
 }
 
 @MainActor

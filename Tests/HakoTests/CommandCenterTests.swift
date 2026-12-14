@@ -149,7 +149,7 @@ final class CommandCenterTests: XCTestCase {
 }
 
 /// 実行されたコマンドを記録する(Backend の run は別スレッドから呼ばれる)
-private actor CommandRecorder {
+actor CommandRecorder {
     private(set) var commands: [[String]] = []
     func append(_ arguments: [String]) { commands.append(arguments) }
 }
