@@ -35,9 +35,10 @@ extension Container {
         return last.split(separator: ":", maxSplits: 1).first.map(String.init) ?? last
     }
 
-    /// コンテナ側ポート(例: "5432")が公開されているホスト側ポート。複数あれば先頭
+    /// コンテナ側ポート(例: "5432")が公開されているホスト側ポート。複数あれば先頭。
+    /// 停止中でホスト側ポートが決まっていない(空の)ものは公開していない扱いにする
     func hostPort(forContainerPort port: String) -> String? {
-        ports.first { $0.container == port }?.host
+        ports.first { $0.container == port && !$0.host.isEmpty }?.host
     }
 }
 

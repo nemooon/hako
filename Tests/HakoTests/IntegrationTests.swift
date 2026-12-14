@@ -23,6 +23,13 @@ final class IntegrationTests: XCTestCase {
         XCTAssertNil(c.hostPort(forContainerPort: "3306"))
     }
 
+    /// 停止中で、ホスト側ポートを決めずに公開しているもの(compose の ports: ["5432"] など)は空になるので、公開していない扱いにする
+    func testEmptyHostPortIsNotPublished() {
+        let c = container(image: "postgres", ports: [PortMapping(host: "", container: "5432")])
+        XCTAssertNil(c.hostPort(forContainerPort: "5432"))
+        XCTAssertEqual(Integrations.actions(for: c), [])
+    }
+
     func testConnectionURLEncodesAndMasks() {
         let made = ConnectionURL.make(scheme: "postgres", user: "app", password: "p@ss:w/rd%", port: "15432", database: "shop")
         XCTAssertEqual(made.url.absoluteString, "postgres://app:p%40ss%3Aw%2Frd%25@127.0.0.1:15432/shop")
