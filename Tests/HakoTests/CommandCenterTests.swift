@@ -164,7 +164,26 @@ final class CommandCenterTests: XCTestCase {
         await settle(store)
         let recorded = await commands()
         XCTAssertEqual(recorded.first, ["colima", "stop", "--profile", "work"])
-        XCTAssertEqual(recorded.last?.last, "--activate=false")
+        XCTAssertEqual(recorded.dropLast().last?.last, "--activate=false")
+        XCTAssertEqual(recorded.last, ["colima", "start", "--profile", "work", "--activate=true"])
+    }
+
+    /// 確認したときと実行状態が変わっていたら(停止中のつもりが実行中など)、確認なしに再起動しないよう中止する
+    func testUpdateRefusedWhenRunningStateChangedSinceConfirmation() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertFalse(center.updateProfile("lab", to: ProfileResources(cpus: 4, memoryGiB: 8, diskGiB: 100), confirmedRunning: true))
+        XCTAssertFalse(center.updateProfile("work", to: ProfileResources(cpus: 4, memoryGiB: 8, diskGiB: 100), confirmedRunning: false))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded, [])
+    }
+
+    func testCreateProfileRejectsNameDifferingOnlyInCase() async {
+        let (center, store, commands) = await makeCenter()
+        XCTAssertFalse(center.createProfile(name: "Work", resources: .colimaDefault))
+        await settle(store)
+        let recorded = await commands()
+        XCTAssertEqual(recorded, [])
     }
 
     func testDeleteDefaultIsRefused() async {

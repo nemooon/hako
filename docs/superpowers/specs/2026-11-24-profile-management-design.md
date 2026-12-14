@@ -66,7 +66,7 @@
 - 値が変わっていなければボタンを無効にする
 - 実行中のプロファイル: 確認ダイアログで「VM を再起動します。動いているコンテナは止まります」と示してから、`colima stop --profile X` → `colima start --profile X --cpu N --memory N --disk N`
 - 停止中のプロファイル: ボタン名を「変更して起動」にし、`colima start --profile X --cpu N --memory N --disk N`
-- 操作対象でないプロファイルを変更した場合: `colima start` に `--activate=false` を付け、docker context を切り替えない。変更は操作対象の切り替えを意図していないため（設計者の判断。後から context を戻す方式だと、途中で失敗したときにずれが残る。colima 0.10.3 で `--activate` があることを確認済み）
+- 操作対象でないプロファイルを変更した場合: `colima start` に `--activate=false` を付け、docker context を切り替えない。変更は操作対象の切り替えを意図していないため（設計者の判断。後から context を戻す方式だと、途中で失敗したときにずれが残る。colima 0.10.3 で `--activate` があることを確認済み）。colima は `--activate` を設定ファイル（`autoActivate`）に保存するので、起動したあと `colima start --profile X --activate=true` で戻す（実行中への start は設定の保存だけして何もしない。実装後のレビューで判明）
 
 ### 削除
 - 確認ダイアログ（警告スタイル）で、プロファイル名と「元に戻せません」を示す。「イメージとボリュームも削除する」チェック（初期値オン）を置く

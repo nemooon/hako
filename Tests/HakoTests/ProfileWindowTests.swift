@@ -6,6 +6,8 @@ final class ProfileWindowTests: XCTestCase {
         XCTAssertTrue(ProfileForm.canCreate(name: "new", resources: .colimaDefault, existing: ["default"]))
         XCTAssertFalse(ProfileForm.canCreate(name: "k8s", resources: .colimaDefault, existing: ["default", "k8s"]))
         XCTAssertFalse(ProfileForm.canCreate(name: "", resources: .colimaDefault, existing: []))
+        XCTAssertFalse(ProfileForm.canCreate(name: "K8S", resources: .colimaDefault, existing: ["default", "k8s"]))
+        XCTAssertFalse(ProfileForm.canCreate(name: "colima-k8s", resources: .colimaDefault, existing: ["default", "k8s"]))
         XCTAssertFalse(ProfileForm.canCreate(name: "new", resources: ProfileResources(cpus: 0, memoryGiB: 2, diskGiB: 100), existing: []))
     }
 

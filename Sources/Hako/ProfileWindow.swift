@@ -5,7 +5,7 @@ import SwiftUI
 enum ProfileForm {
     /// 有効な名前で、既存のプロファイル(一覧に出ないランタイムのものも含む)と重ならず、各値が 1 以上
     static func canCreate(name: String, resources: ProfileResources, existing: [String]) -> Bool {
-        ProfileCommands.isValidName(name) && !existing.contains(name) && isPositive(resources)
+        ProfileCommands.isValidName(name) && !ProfileCommands.isTaken(name, existing: existing) && isPositive(resources)
     }
 
     /// 今の割り当てが分かっていて、値が変わっていて、ディスクを縮めない
@@ -266,10 +266,12 @@ final class ProfileWindowController: NSWindowController, NSWindowDelegate {
     /// 処理中や、シート・確認ダイアログの表示中は閉じない
     func windowShouldClose(_ sender: NSWindow) -> Bool { !store.isBusy && sender.attachedSheet == nil }
 
-    /// 実行中のプロファイルは再起動を確認してから変更する
+    /// 実行中のプロファイルは再起動を確認してから変更する。
+    /// シートを開いたあとに状態が変わることがあるので、最新のスナップショットで判断する
     private func update(_ profile: ColimaProfile, to resources: ProfileResources) {
-        guard profile.running, let window else {
-            commands.updateProfile(profile.name, to: resources)
+        let running = store.snapshot?.profiles.first(where: { $0.name == profile.name })?.running ?? profile.running
+        guard running, let window else {
+            commands.updateProfile(profile.name, to: resources, confirmedRunning: running)
             return
         }
         let alert = NSAlert()
@@ -282,7 +284,7 @@ final class ProfileWindowController: NSWindowController, NSWindowDelegate {
         DispatchQueue.main.async {
             alert.beginSheetModal(for: window) { [weak self] response in
                 guard response == .alertFirstButtonReturn else { return }
-                self?.commands.updateProfile(profile.name, to: resources)
+                self?.commands.updateProfile(profile.name, to: resources, confirmedRunning: true)
             }
         }
     }

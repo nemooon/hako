@@ -95,17 +95,20 @@ final class CommandCenter {
     @discardableResult
     func createProfile(name: String, resources: ProfileResources) -> Bool {
         guard !store.isBusy, let snapshot = store.snapshot, ProfileCommands.isValidName(name),
-              !(snapshot.allProfileNames + snapshot.profiles.map(\.name)).contains(name)
+              !ProfileCommands.isTaken(name, existing: snapshot.allProfileNames + snapshot.profiles.map(\.name))
         else { return false }
         executeSequence("プロファイル \(name) を作成中…", ProfileCommands.create(name: name, resources: resources))
         return true
     }
 
-    /// 割り当てを変える(実行中なら止めて起動し直す)。処理中・該当なしなら何もせず false
+    /// 割り当てを変える(実行中なら止めて起動し直す)。処理中・該当なしなら何もせず false。
+    /// confirmedRunning は確認ダイアログを出したかどうかを決めたときの実行状態。
+    /// 今の状態と食い違えば(停止中のつもりが実行中など)、確認なしに再起動しないよう中止する
     @discardableResult
-    func updateProfile(_ name: String, to resources: ProfileResources) -> Bool {
+    func updateProfile(_ name: String, to resources: ProfileResources, confirmedRunning: Bool? = nil) -> Bool {
         guard !store.isBusy, let snapshot = store.snapshot,
-              let profile = snapshot.profiles.first(where: { $0.name == name })
+              let profile = snapshot.profiles.first(where: { $0.name == name }),
+              confirmedRunning.map({ $0 == profile.running }) ?? true
         else { return false }
         let isTarget = snapshot.isColimaContext && snapshot.profile == name
         executeSequence("プロファイル \(name) を変更中…", ProfileCommands.update(profile, to: resources, isTarget: isTarget))
