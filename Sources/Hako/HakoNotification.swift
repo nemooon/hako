@@ -30,3 +30,30 @@ struct HakoNotification: Equatable {
     let body: String
     let target: NotificationTarget?
 }
+
+/// 通知の許可の状態(Hako から見たもの)
+enum NotificationAuthorization: Equatable {
+    case notDetermined
+    case authorized
+    /// 本人が断った
+    case denied
+    /// 許可の確認がエラーで返った(置き場所のせいで使えない場合など)
+    case unavailable
+}
+
+/// 通知の出し方
+enum NotificationDelivery: Equatable {
+    case userNotifications
+    case osascript
+    case none
+
+    /// .app でなければ osascript。.app なら、本人の選択を尊重し、使えないときだけ osascript で出す
+    static func choose(isBundled: Bool, authorization: NotificationAuthorization) -> NotificationDelivery {
+        guard isBundled else { return .osascript }
+        switch authorization {
+        case .authorized: return .userNotifications
+        case .denied, .notDetermined: return .none
+        case .unavailable: return .osascript
+        }
+    }
+}
