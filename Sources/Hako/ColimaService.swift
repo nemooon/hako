@@ -117,12 +117,24 @@ struct ColimaSnapshot: Equatable {
     var profiles: [ColimaProfile] = []
     /// docker の現在の context が colima のものか(Docker Desktop などなら false)
     var isColimaContext = true
+    /// ランタイムで絞る前の、`colima ls` に出るすべてのプロファイル名(新規作成で名前の重なりを調べる)
+    var allProfileNames: [String] = []
 }
 
 /// Colima のプロファイル(VM 1 台ごとの名前)と、その実行状態
 struct ColimaProfile: Equatable {
     let name: String
     let running: Bool
+    /// 割り当て(`colima ls` に出なければ nil)
+    var cpus: Int? = nil
+    var memoryGiB: Int? = nil
+    var diskGiB: Int? = nil
+
+    /// 3 つとも分かっているときの割り当て
+    var resources: ProfileResources? {
+        guard let cpus, let memoryGiB, let diskGiB else { return nil }
+        return ProfileResources(cpus: cpus, memoryGiB: memoryGiB, diskGiB: diskGiB)
+    }
 
     /// このプロファイル用に colima が作る docker context 名
     var dockerContext: String { name == "default" ? "colima" : "colima-\(name)" }
@@ -184,10 +196,12 @@ enum ColimaService {
         let listResult = Shell.exec(["colima", "ls", "--json"])
         let listing = listResult.status == 0 ? listResult.stdout : ""
         let profiles = parseProfiles(listing)
+        let allProfileNames = parseAllProfileNames(listing)
         let status = colimaStatus(profile: profile, listing: listing)
         guard status.running else {
             return ColimaSnapshot(profile: profile, running: false, vmInfo: nil, containers: [], composeProjects: [],
-                                  profiles: profiles, isColimaContext: contextProfile != nil)
+                                  profiles: profiles, isColimaContext: contextProfile != nil,
+                                  allProfileNames: allProfileNames)
         }
         // コンテナ一覧(ps → inspect)と compose 一覧は互いに依存しないので同時に取る
         var containers: [Container] = []
@@ -205,7 +219,8 @@ enum ColimaService {
             containers: containers,
             composeProjects: composeProjects,
             profiles: profiles,
-            isColimaContext: contextProfile != nil
+            isColimaContext: contextProfile != nil,
+            allProfileNames: allProfileNames
         )
         // HAKO_DEMO=1 で起動すると、スクリーンショット用に名前を架空のものへ置き換える
         if ProcessInfo.processInfo.environment["HAKO_DEMO"] != nil {
@@ -254,7 +269,7 @@ enum ColimaService {
 
         // プロファイル名も案件名などを含みうるので、default 以外は profile-1, profile-2… にする
         var profileMapping: [String: String] = [:]
-        for name in snapshot.profiles.map(\.name) where name != "default" && profileMapping[name] == nil {
+        for name in snapshot.profiles.map(\.name) + snapshot.allProfileNames where name != "default" && profileMapping[name] == nil {
             profileMapping[name] = "profile-\(profileMapping.count + 1)"
         }
         if snapshot.profile != "default", profileMapping[snapshot.profile] == nil {
@@ -289,8 +304,15 @@ enum ColimaService {
             composeProjects: snapshot.composeProjects.map {
                 ComposeProject(name: mapping[$0.name] ?? $0.name, status: $0.status, configFiles: $0.configFiles)
             },
-            profiles: snapshot.profiles.map { ColimaProfile(name: profileMapping[$0.name] ?? $0.name, running: $0.running) },
-            isColimaContext: snapshot.isColimaContext
+            profiles: snapshot.profiles.map { profile in
+                var mapped = ColimaProfile(name: profileMapping[profile.name] ?? profile.name, running: profile.running)
+                mapped.cpus = profile.cpus
+                mapped.memoryGiB = profile.memoryGiB
+                mapped.diskGiB = profile.diskGiB
+                return mapped
+            },
+            isColimaContext: snapshot.isColimaContext,
+            allProfileNames: snapshot.allProfileNames.map { profileMapping[$0] ?? $0 }
         )
     }
 
@@ -328,8 +350,23 @@ enum ColimaService {
             guard let name = line["name"] as? String else { return nil }
             if let runtime = line["runtime"] as? String, !runtime.isEmpty,
                runtime.split(separator: "+").first?.lowercased() != "docker" { return nil }
-            return ColimaProfile(name: name, running: (line["status"] as? String)?.lowercased() == "running")
+            var profile = ColimaProfile(name: name, running: (line["status"] as? String)?.lowercased() == "running")
+            profile.cpus = (line["cpus"] as? NSNumber)?.intValue
+            profile.memoryGiB = gibibytes(line["memory"])
+            profile.diskGiB = gibibytes(line["disk"])
+            return profile
         }
+    }
+
+    /// バイト数を四捨五入した GB(GiB)にする。0 以下や数値でなければ nil
+    private static func gibibytes(_ value: Any?) -> Int? {
+        guard let bytes = (value as? NSNumber)?.doubleValue, bytes > 0 else { return nil }
+        return Int((bytes / Double(1 << 30)).rounded())
+    }
+
+    /// `colima ls --json` のすべてのプロファイル名(ランタイムで絞らない)
+    static func parseAllProfileNames(_ json: String) -> [String] {
+        jsonLines(json).compactMap { $0["name"] as? String }
     }
 
     /// `colima ls --json`(プロファイルごとに 1 行の JSON)の出力から、指定プロファイルの状態を読む
