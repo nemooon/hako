@@ -177,17 +177,39 @@ final class StatusStore {
 
     // MARK: - 操作
 
+    /// 複数のコマンドを順に実行した結果。result は最後に実行したコマンドのもの
+    struct SequenceResult {
+        let result: Shell.Result
+        /// 失敗したコマンドの位置(すべて成功なら nil)
+        let failedIndex: Int?
+    }
+
     /// コマンドを実行し、終わったら状態を取り直す。別の操作中なら何もせず nil を返す
     @discardableResult
     func run(message: String, arguments: [String]) async -> Shell.Result? {
-        guard busyMessage == nil else { return nil }
+        await run(message: message, commands: [arguments])?.result
+    }
+
+    /// コマンドを順に実行し、失敗したところで止める。終わったら状態を 1 回だけ取り直す。
+    /// 別の操作中なら何もせず nil を返す
+    @discardableResult
+    func run(message: String, commands: [[String]]) async -> SequenceResult? {
+        guard busyMessage == nil, !commands.isEmpty else { return nil }
         generation += 1
         busyMessage = message
-        let result = await backend.run(arguments)
+        var result = Shell.Result(status: 0, stdout: "", stderr: "")
+        var failedIndex: Int?
+        for (index, arguments) in commands.enumerated() {
+            result = await backend.run(arguments)
+            if result.status != 0 {
+                failedIndex = index
+                break
+            }
+        }
         busyMessage = nil
         suppressNextNotifications = true // 自分の操作による変化は通知しない
         refresh()
-        return result
+        return SequenceResult(result: result, failedIndex: failedIndex)
     }
 
     // MARK: - 通知

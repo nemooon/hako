@@ -274,10 +274,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return entry
     }
 
-    /// Colima サブメニュー末尾のプロファイル一覧。選ぶとそのプロファイルに切り替える。
-    /// プロファイルが 1 つ以下なら何も出さない(default だけの人には今と同じ見た目)
+    /// Colima サブメニュー末尾のプロファイル一覧と「プロファイルを管理…」。選ぶとそのプロファイルに切り替える。
+    /// プロファイルが 1 つ以下なら一覧は出さず、「プロファイルを管理…」だけ出す(新規作成の入口)
     static func profileEntries(for snapshot: ColimaSnapshot) -> [MenuEntry] {
-        guard snapshot.profiles.count > 1 else { return [] }
+        let manage = MenuEntry.action("プロファイルを管理…", #selector(openProfiles), icon: "slider.horizontal.3")
+        guard snapshot.profiles.count > 1 else { return [.separator, manage] }
         var entries: [MenuEntry] = [.separator, .info("プロファイル")]
         for profile in snapshot.profiles {
             var item = MenuEntry.action(profile.name, #selector(selectProfile(_:)), represented: profile.name)
@@ -285,6 +286,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             item.isChecked = snapshot.isColimaContext && profile.name == snapshot.profile
             entries.append(item)
         }
+        entries.append(manage)
         return entries
     }
 
@@ -552,6 +554,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func stopColima() { commands.stopColima() }
     @objc private func openCleanup() { commands.openCleanup() }
     @objc private func openUpdates() { commands.openUpdates() }
+    @objc private func openProfiles() { commands.openProfiles() }
     @objc private func pruneVolumes() { commands.pruneVolumes() }
 
     @objc private func runContainerCommand(_ sender: NSMenuItem) {

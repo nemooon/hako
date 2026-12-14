@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var statusMenu: StatusMenuController?
     private var mainWindow: MainWindowController?
     private var cleanupWindow: CleanupWindowController?
+    private var profileWindow: ProfileWindowController?
     private var updateWindow: UpdateWindowController?
     /// コンテナ名ごとのログウィンドウ(同じコンテナは同じウィンドウを前面に出す)
     private var logWindows: [String: LogWindowController] = [:]
@@ -19,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         commands.openCleanup = { [weak self] in self?.openCleanup() }
+        commands.openProfiles = { [weak self] in self?.openProfiles() }
         commands.openUpdates = { [weak self] in self?.openUpdates() }
         commands.openLogs = { [weak self] name in self?.openLogs(container: name) }
         let statusMenu = StatusMenuController(store: store, commands: commands, editors: editors)
@@ -249,6 +251,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         logWindows[name] = controller
         controller.open()
         model.start()
+    }
+
+    private func openProfiles() {
+        if profileWindow == nil {
+            profileWindow = ProfileWindowController(store: store, commands: commands)
+        }
+        profileWindow?.open()
     }
 
     private func openCleanup() {
